@@ -226,7 +226,7 @@ export function runCheck(options) {
     files = getAllFiles(root, isChecked, scanStats)
       .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
   } else if (options.mode === 'staged') {
-    files = parseDiff(getDiffText(root, { mode: 'staged' }))
+    files = parseDiff(getDiffText(root, { mode: 'staged', ignoreWhitespace: options.ignoreWhitespace }))
       .filter((file) => !isNotebook(file.path) && isChecked(file.path, file.lines))
       .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
     if (readsNotebooks) {
@@ -266,6 +266,7 @@ export function runCheck(options) {
       base: base ? base.sha : null,
       head: range ? head : undefined,
       committedOnly: options.committedOnly,
+      ignoreWhitespace: options.ignoreWhitespace,
     });
     files = parseDiff(diffText)
       .filter((file) => !isNotebook(file.path) && isChecked(file.path, file.lines))

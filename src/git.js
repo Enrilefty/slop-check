@@ -199,8 +199,9 @@ export function findBaseFromSha(cwd, baseSha, headSha) {
 }
 
 export function getDiffText(cwd, options) {
+  const diffOptions = options.ignoreWhitespace ? [...DIFF_OPTIONS, '--ignore-all-space'] : DIFF_OPTIONS;
   if (options.mode === 'staged') {
-    return git(['diff', '--cached', ...DIFF_OPTIONS], cwd);
+    return git(['diff', '--cached', ...diffOptions], cwd);
   }
   if (options.head && !options.base) {
     return '';
@@ -209,7 +210,7 @@ export function getDiffText(cwd, options) {
   if (options.head) {
     // A `binary` or `-diff` mark hides a file from the diff, so the marks come from the range too.
     try {
-      return git([`--attr-source=${target}`, 'diff', options.base, target, ...DIFF_OPTIONS], cwd);
+      return git([`--attr-source=${target}`, 'diff', options.base, target, ...diffOptions], cwd);
     } catch (error) {
       // Git older than 2.41 only reads the marks in the working tree.
       if (error.cause?.status !== 129) throw error;
@@ -217,7 +218,7 @@ export function getDiffText(cwd, options) {
   }
   // With one revision git compares it with the files on disk, with two it compares commits.
   const revisions = options.committedOnly || options.head ? [options.base || target, target] : [options.base || 'HEAD'];
-  return git(['diff', ...revisions, ...DIFF_OPTIONS], cwd);
+  return git(['diff', ...revisions, ...diffOptions], cwd);
 }
 
 export function changedPaths(cwd, base, head = 'HEAD') {
