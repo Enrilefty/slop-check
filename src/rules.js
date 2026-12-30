@@ -682,23 +682,56 @@ function hasDestructuredSecretFallback(text, startsInString) {
   return false;
 }
 
+const WRAPPED_FALLBACK_END = /(?:\|\||\?\?)=?\s*$/;
+const WRAPPED_FALLBACK_START = /^\s*(?:\|\||\?\?)=?\s*/;
+const NON_EMPTY_STRING_START = new RegExp(`^\\s*${NON_EMPTY_STRING}`);
+
+function wrappedSecretFallbackText(ctx) {
+  if (!ctx.next || ctx.next.isCommentLine || ctx.next.isStringLine) {
+    return null;
+  }
+  const head = codeBeforeComment(ctx.text, '//').trimEnd();
+  const tail = ctx.next.text.trimStart();
+  if (WRAPPED_FALLBACK_END.test(head) && NON_EMPTY_STRING_START.test(tail)) {
+    return `${head} ${tail}`;
+  }
+  if (WRAPPED_FALLBACK_START.test(tail)) {
+    return `${head} ${tail}`;
+  }
+  return null;
+}
+
+function matchSecretFallback(text, isJs, isPy, startsInString) {
+  const commentMarker = isJs ? '//' : '#';
+  const patterns = isPy ? [...SECRET_FALLBACKS, PYTHON_SECRET_FALLBACK] : SECRET_FALLBACKS;
+  for (const pattern of patterns) {
+    const isCodeAt = createCodeReader(text, commentMarker, startsInString);
+    for (const match of text.matchAll(pattern)) {
+      if (isCodeAt(match.index)) {
+        return true;
+      }
+    }
+  }
+  return isJs && hasDestructuredSecretFallback(text, startsInString);
+}
+
 function hasSecretFallback(ctx) {
   if (!READS_ENVIRONMENT.test(ctx.text)) {
     return false;
   }
   const isJs = JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension);
   const isPy = ctx.file.extension === 'py';
-  const commentMarker = isJs ? '//' : '#';
-  const patterns = isPy ? [...SECRET_FALLBACKS, PYTHON_SECRET_FALLBACK] : SECRET_FALLBACKS;
-  for (const pattern of patterns) {
-    const isCodeAt = createCodeReader(ctx.text, commentMarker, ctx.startsInString);
-    for (const match of ctx.text.matchAll(pattern)) {
-      if (isCodeAt(match.index)) {
-        return true;
-      }
-    }
+  if (matchSecretFallback(ctx.text, isJs, isPy, ctx.startsInString)) {
+    return true;
   }
-  return isJs && hasDestructuredSecretFallback(ctx.text, ctx.startsInString);
+  if (!isJs) {
+    return false;
+  }
+  const wrapped = wrappedSecretFallbackText(ctx);
+  if (!wrapped || !matchSecretFallback(wrapped, true, false, ctx.startsInString)) {
+    return false;
+  }
+  return !isPlaceholderValue(ctx.next.text);
 }
 
 // Text symbols count only when explicitly followed by the emoji variation selector.
@@ -1811,7 +1844,7 @@ export const RULES = [
         && (ctx.isMarkup || !JAVASCRIPT_EXTENSIONS.includes(ctx.blockExtension))) {
         return false;
       }
-      return !ctx.isCommentLine && hasSecretFallback(ctx) && !isPlaceholderValue(ctx.text);
+      return !ctx.isCommentLine && !isPlaceholderValue(ctx.text) && hasSecretFallback(ctx);
     },
   },
   {

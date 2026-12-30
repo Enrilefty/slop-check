@@ -65,6 +65,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `secret-fallback` now flags JS/TS `||` and `??` fallbacks wrapped onto the next line (with the operator on either
+  line), while keeping non-literal values and placeholder values quiet, so a score can go up.
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
