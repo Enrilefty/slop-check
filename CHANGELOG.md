@@ -65,6 +65,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- `restating-comment` flags JSX `{/* ... */}` comments that repeat the next line, so a score can go up. Explanatory and
+  inline JSX comments stay clean.
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).

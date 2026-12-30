@@ -961,3 +961,45 @@ test('reads Blade {{-- --}} comments in .blade.php files without changing plain 
     []
   );
 });
+
+test('flags restating JSX {/* ... */} comments and skips explanatory or inline ones (#696)', () => {
+  const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
+  const check = (path, texts) =>
+    checkFile({ path, lines: texts.map((text, index) => ({ number: index + 1, text })) }, defaultRules);
+
+  assert.deepEqual(
+    check('a.tsx', [
+      'export const P = () => (',
+      '  <main>',
+      '    {/* Hero Section */}',
+      '    <HeroSection />',
+      '  </main>',
+      ');',
+    ]).map((f) => [f.rule, f.line]),
+    [['restating-comment', 3]],
+  );
+
+  assert.deepEqual(
+    check('a.tsx', [
+      'export const P = () => (',
+      '  <main>',
+      '    {/* Shown only to admins */}',
+      '    <HeroSection />',
+      '  </main>',
+      ');',
+    ]),
+    [],
+  );
+
+  assert.deepEqual(
+    check('a.tsx', [
+      'export const P = () => (',
+      '  <main>',
+      '    {/* Hero Section */} <HeroSection />',
+      '    <HeroSection />',
+      '  </main>',
+      ');',
+    ]),
+    [],
+  );
+});

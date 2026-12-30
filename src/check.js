@@ -641,6 +641,7 @@ function readComments(fileLines, style, extension = '') {
       text: [],
     }[style];
     const startsWithMarker = !inString && (markers.some((marker) => trimmed.startsWith(marker))
+      || (style === 'slash' && trimmed.startsWith('{/*') && !/\*\/\s*\}\s*\S/.test(trimmed))
       || (PHP_EXTENSIONS.has(fallbackExtension) && /^#(?!\[)/.test(trimmed))
       || (starStyle && !starIsCode && BLOCK_LINE_STAR.test(trimmed)));
     // Every comment on the line, so a second `/* */` or a trailing `//` after one is read too.
@@ -663,7 +664,11 @@ const LOOKAHEAD_LINES = 4;
 // lines are in between and it has a new line.
 function readCommentBlock(lines, comments, index, isNew) {
   // `/* name= */ value,` has code behind the comment.
-  const isWhole = (i) => comments[i]?.isCommentLine && !/\*\/\s*\S/.test(lines[i].text);
+  const isWhole = (i) => {
+    if (!comments[i]?.isCommentLine) return false;
+    const trimmed = lines[i].text.trim();
+    return !(trimmed.startsWith('{/*') ? /\*\/\s*\}\s*\S/.test(trimmed) : /\*\/\s*\S/.test(lines[i].text));
+  };
   const touches = (i) => lines[i]?.number === lines[i - 1]?.number + 1;
   const continuesUp = (i) => i > 0 && touches(i) && isWhole(i - 1);
   const textsOf = (from, to) => comments.slice(from, to).map(({ comment }) => comment ?? '');
