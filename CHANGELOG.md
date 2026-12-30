@@ -127,7 +127,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   ([#827](https://github.com/tisankanj/slop-check/pull/827), [@cxi09l](https://github.com/cxi09l),
   [#849](https://github.com/tisankanj/slop-check/pull/849), [@omerdeb](https://github.com/omerdeb)).
 - Files with the headers of six more generators are skipped, such as NAPI-RS and the FlatBuffers compiler
-  ([#826](https://github.com/tisankanj/slop-check/pull/826), [@monchorox](https://github.com/monchorox)).
+  ([#826](https://github.com/tisankanj/slop-check/pull/826), [@monchorox](https://github.com/monchorox),
+  [#857](https://github.com/tisankanj/slop-check/pull/857), [@omerdeb](https://github.com/omerdeb)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label
   stays clean
   ([#822](https://github.com/tisankanj/slop-check/pull/822), [@jay23606](https://github.com/jay23606)).
