@@ -273,7 +273,7 @@ slop-check checks these languages and file types:
 | `--` | SQL (also `/* */`, except `/*+ */` hints), Lua, Haskell |
 | Extensionless scripts | Files without an extension whose first line is a `#!` shebang for `sh`, `bash`, `zsh`, `node`, `python`, `python3`, `ruby`, `perl`, `fish` or `pwsh` (with or without `env`) |
 | Text | Markdown (`.md`, `.markdown`), MDX and plain text (buzzwords, chat citations (`chat-citation`) and sandbox paths (`sandbox-path`), plus template placeholders and chat replies (`chat-reply-markdown`) in Markdown) |
-| Code cells | Jupyter notebooks (`.ipynb`) |
+| Code and Markdown cells | Jupyter notebooks (`.ipynb`) |
 
 In HTML, Vue and Svelte files, a `<script>` block is read as JavaScript (TypeScript with
 `lang="ts"`) and a `<style>` block as CSS (SCSS or Less with `lang="scss"` or `lang="less"`).
@@ -297,16 +297,17 @@ Ruby checks also cover `Rakefile`, `Gemfile`, `Vagrantfile`, `Podfile`, `Fastfil
 files, and PHP checks also cover `.phtml` templates. Files in other languages
 are skipped.
 
-For Jupyter notebooks (`.ipynb`), the CLI checks every code cell with `--all` or `--staged`, and only
-the code cells whose source changed when it checks a branch or a range. The GitHub Action does the same:
-every code cell with `scope: all`, and the changed ones with `scope: diff`. A notebook that was renamed and
+For Jupyter notebooks (`.ipynb`), the CLI checks every code and Markdown cell with `--all` or `--staged`, and only
+the code and Markdown cells whose source changed when it checks a branch or a range. The GitHub Action does the same:
+every code and Markdown cell with `scope: all`, and the changed ones with `scope: diff`. A notebook that was renamed and
 run again in the same change can count as new. `--path` works in all of them.
-It uses the kernel language, defaulting to Python if none is recorded. A cell that starts with `%%javascript`,
+Code cells use the kernel language, defaulting to Python if none is recorded. A code cell that starts with `%%javascript`,
 `%%js`, `%%bash`, `%%sh`, `%%sql`, `%%ruby`, `%%perl` or `%%python` is read in that language, and a `%%writefile`
 cell in the language of its file. `%%time`, `%%timeit`, `%%prun` and `%%capture` keep the kernel language. A cell
-with another magic, or a file type that slop-check does not read, is skipped. Text, Markdown and `--json`
+with another magic, or a file type that slop-check does not read, is skipped. Markdown cells are checked with the
+Markdown rules, skipping fenced code blocks. Text, Markdown and `--json`
 reports use one-based cell and cell-local line numbers. `slop-check-ignore-file` in any code cell counts
-for the whole notebook. Markdown, cell output, and notebook metadata are not linted, and no cell is
+for the whole notebook. Cell output, cell attachments, and notebook metadata are not linted, and no cell is
 executed. The same 1 MiB source-file limit applies to notebooks.
 Stdin diffs and the `github`, `sarif` and `gitlab` formats do not check notebooks. The Action lists
 notebook findings in the job log, the job summary and the PR comment, and counts them in the score. It

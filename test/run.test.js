@@ -196,7 +196,7 @@ test('all mode checks notebook code cells and reports one-based cell/line locati
   }));
   const result = runCheck({ cwd: dir, mode: 'all', paths: ['example.ipynb'], notebooks: true });
   assert.equal(result.files, 1);
-  assert.equal(result.addedLines, 10);
+  assert.equal(result.addedLines, 15);
   const json = JSON.parse(formatJson(result));
   const locations = json.findings.map(({ file, cell, line, rule }) => [file, cell, line, rule]);
   const sameRules = runCheck({ cwd: dir, mode: 'all', paths: ['same.py'] }).findings;
@@ -289,7 +289,7 @@ test('branch mode checks only the notebook code cells whose source changed', (t)
   // Outputs, execution counts and Markdown change, and a cell moves.
   commitFile(dir, 'old.ipynb', notebook(code('x = 1', 7), text('New intro'), code('print("here")', 8)));
   const untouched = branch();
-  assert.deepEqual([untouched.findings, untouched.files, untouched.addedLines], [[], 0, 0]);
+  assert.deepEqual([untouched.findings, untouched.files, untouched.addedLines], [[], 1, 1]);
 
   commitFile(dir, 'old.ipynb', notebook(code('x = 1'), text('Intro'), code('print("here")'), code('x = 2\nprint("here")')));
   commitFile(dir, 'new.ipynb', notebook(code('print("here")')));
@@ -2137,4 +2137,35 @@ test('customRules match the path of a notebook and any lowercase id (#284)', (t)
   const bin = join(fileURLToPath(new URL('..', import.meta.url)), 'bin', 'slop-check.js');
   const shown = execFileSync(process.execPath, [bin, '--print-config', 'nb/a.ipynb'], { cwd: dir, encoding: 'utf8' });
   assert.match(shown, /^on\s+constructor\s+customRules of \.slopcheckrc\.json$/m);
+});
+
+test('checks Jupyter notebook Markdown cells and skips fenced code, outputs and unchanged cells (#736)', (t) => {
+  const dir = makeRepo(t);
+  const nb = (cells) => JSON.stringify({
+    metadata: { kernelspec: { language: 'python' } },
+    cells,
+  });
+  commitFile(dir, 'a.ipynb', nb([
+    { cell_type: 'markdown', source: ['Certainly! Here is the updated version:\n', '```text\n', 'Certainly! Inside fence.\n', '```\n'], attachments: { 'img.png': { 'image/png': 'iVBORw0KGgo=' } }, outputs: [{ text: ['Certainly! Ignore output'] }] },
+    { cell_type: 'code', source: 'x = 1\n' },
+  ]), 'initial notebook');
+
+  const all = runCheck({ cwd: dir, mode: 'all', notebooks: true });
+  assert.deepEqual(
+    all.findings.map(({ rule, cell, line }) => [rule, cell, line]),
+    [['chat-reply-markdown', 1, 1]],
+  );
+
+  git(dir, 'checkout', '-q', '-b', 'edit-md');
+  commitFile(dir, 'a.ipynb', nb([
+    { cell_type: 'markdown', source: ['Certainly! Here is the updated version:\n', '```text\n', 'Certainly! Inside fence.\n', '```\n'] },
+    { cell_type: 'markdown', source: ['Here is the revised version:\n'] },
+    { cell_type: 'code', source: 'x = 1\n' },
+  ]), 'add markdown cell');
+
+  const branch = runCheck({ cwd: dir, mode: 'branch', ref: 'main', notebooks: true });
+  assert.deepEqual(
+    branch.findings.map(({ rule, cell, line }) => [rule, cell, line]),
+    [['chat-reply-markdown', 2, 1]],
+  );
 });

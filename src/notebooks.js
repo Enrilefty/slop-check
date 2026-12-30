@@ -38,10 +38,10 @@ function cellLanguagePath(path, kernelPath, firstLine) {
   return Object.hasOwn(magicExtensions, magic) ? `${path}.${magicExtensions[magic]}` : null;
 }
 
-// The code cells of `cells` that are not in `baseCells`. Only the source is compared: outputs and
-// execution counts change on every run. A copy of a cell counts as new.
+// The code and Markdown cells of `cells` that are not in `baseCells`. Only the cell type and
+// source are compared: outputs and execution counts change on every run. A copy of a cell counts as new.
 export function changedCells(cells, baseCells) {
-  const source = (cell) => cell.lines.map((line) => line.text).join('\n');
+  const source = (cell) => `${cell.cellType}\0${cell.lines.map((line) => line.text).join('\n')}`;
   const known = baseCells.map(source);
   return cells.filter((cell) => {
     const index = known.indexOf(source(cell));
@@ -75,16 +75,19 @@ export function readNotebook(path, lines) {
 
   const files = [];
   for (const [index, cell] of notebook.cells.entries()) {
-    if (cell?.cell_type !== 'code') continue;
+    if (cell?.cell_type !== 'code' && cell?.cell_type !== 'markdown') continue;
     let source = cell.source;
     if (Array.isArray(source) && source.every((line) => typeof line === 'string')) {
       source = source.join('');
     }
     if (typeof source !== 'string') continue;
-    const languagePath = cellLanguagePath(cellBase, cellPath, source.split(/\r?\n/, 1)[0]);
+    const isMarkdown = cell.cell_type === 'markdown';
+    const languagePath = isMarkdown
+      ? `${cellBase}.md`
+      : cellLanguagePath(cellBase, cellPath, source.split(/\r?\n/, 1)[0]);
     if (!languagePath || !getLanguage(languagePath)) continue;
     const lines = source.split(/\r?\n/).map((text, index) => ({ text, number: index + 1 }));
-    files.push({ path: languagePath, lines, cell: index + 1 });
+    files.push({ path: languagePath, cellType: cell.cell_type, lines, cell: index + 1, ...(isMarkdown && { fenceKnown: true }) });
   }
   return { files, path: cellPath };
 }
