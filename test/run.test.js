@@ -2369,3 +2369,34 @@ test('--ignore-whitespace skips re-indented lines in branch, range and staged mo
     );
   }
 });
+
+test('checks Jupyter notebook Markdown cells and skips fenced code, outputs and unchanged cells (#736)', (t) => {
+  const dir = makeRepo(t);
+  const nb = (cells) => JSON.stringify({
+    metadata: { kernelspec: { language: 'python' } },
+    cells,
+  });
+  commitFile(dir, 'a.ipynb', nb([
+    { cell_type: 'markdown', source: ['Certainly! Here is the updated version:\n', '```text\n', 'Certainly! Inside fence.\n', '```\n'], attachments: { 'img.png': { 'image/png': 'iVBORw0KGgo=' } }, outputs: [{ text: ['Certainly! Ignore output'] }] },
+    { cell_type: 'code', source: 'x = 1\n' },
+  ]), 'initial notebook');
+
+  const all = runCheck({ cwd: dir, mode: 'all', notebooks: true });
+  assert.deepEqual(
+    all.findings.map(({ rule, cell, line }) => [rule, cell, line]),
+    [['chat-reply-markdown', 1, 1]],
+  );
+
+  git(dir, 'checkout', '-q', '-b', 'edit-md');
+  commitFile(dir, 'a.ipynb', nb([
+    { cell_type: 'markdown', source: ['Certainly! Here is the updated version:\n', '```text\n', 'Certainly! Inside fence.\n', '```\n'] },
+    { cell_type: 'markdown', source: ['Here is the revised version:\n'] },
+    { cell_type: 'code', source: 'x = 1\n' },
+  ]), 'add markdown cell');
+
+  const branch = runCheck({ cwd: dir, mode: 'branch', ref: 'main', notebooks: true });
+  assert.deepEqual(
+    branch.findings.map(({ rule, cell, line }) => [rule, cell, line]),
+    [['chat-reply-markdown', 2, 1]],
+  );
+});
