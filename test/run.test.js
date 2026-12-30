@@ -2273,3 +2273,33 @@ test('a renamed file uses each baseline entry once, and the saved order is stabl
   assert.equal(result.baselined, 3);
   assert.deepEqual(result.findings.map(({ file, line: number }) => [file, number]), [['c.js', 3]]);
 });
+
+test('--ignore-whitespace skips re-indented lines in branch, range and staged mode and refuses incompatible modes (#737)', (t) => {
+  const dir = makeRepo(t);
+  commitFile(dir, 'a.js', 'function run() {\nconsole.log("debug", 1);\n}\n');
+  git(dir, 'checkout', '-q', '-b', 'indent');
+  commitFile(dir, 'a.js', 'function run() {\n  console.log("debug", 1);\n}\n', 'indent only');
+
+  const bin = join(fileURLToPath(new URL('..', import.meta.url)), 'bin', 'slop-check.js');
+  const defaultRun = runCheck({ cwd: dir, mode: 'branch', ref: 'main' });
+  assert.equal(defaultRun.findings.length, 1);
+
+  const ignoredBranch = runCheck({ cwd: dir, mode: 'branch', ref: 'main', ignoreWhitespace: true });
+  assert.equal(ignoredBranch.findings.length, 0);
+  assert.equal(ignoredBranch.score, 0);
+
+  const ignoredRange = runCheck({ cwd: dir, mode: 'branch', ref: 'main..HEAD', ignoreWhitespace: true });
+  assert.equal(ignoredRange.findings.length, 0);
+
+  writeFileSync(join(dir, 'a.js'), 'function run() {\n    console.log("debug", 1);\n}\n');
+  git(dir, 'add', 'a.js');
+  const ignoredStaged = runCheck({ cwd: dir, mode: 'staged', ignoreWhitespace: true });
+  assert.equal(ignoredStaged.findings.length, 0);
+
+  for (const args of [['--all'], ['--stdin'], ['--stdin-filename', 'a.js'], ['--commit-msg', 'msg.txt']]) {
+    assert.throws(
+      () => execFileSync(process.execPath, [bin, '--ignore-whitespace', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }),
+      (err) => err.status === 2 && /--ignore-whitespace only works with branch, range or staged diffs/.test(err.stderr),
+    );
+  }
+});
