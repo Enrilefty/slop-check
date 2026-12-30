@@ -8,7 +8,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 ### Added
 
 - Jupyter notebook Markdown cells are checked with the Markdown rules, skipping fenced code blocks and unchanged cells in
-  branch mode while leaving outputs and attachments unread, so a score can go up.
+  branch mode while leaving outputs and attachments unread, so a score can go up
+  ([#853](https://github.com/tisankanj/slop-check/pull/853), [@omerdeb](https://github.com/omerdeb)).
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
   score can go up
   ([#823](https://github.com/tisankanj/slop-check/pull/823), [@senarais](https://github.com/senarais)).
