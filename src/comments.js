@@ -100,7 +100,7 @@ export function scanSlashBlock(text, start, extension, depth = 1) {
 
 // Languages where a string or block can start on one line and end on a later one.
 const TRACKED_EXTENSIONS = new Set([
-  'py', 'gd', 'star', 'nim', 'fish', 'cmake', 'lua', 'bicep', 'graphql', 'gql', 'toml', 'jl', 'sql', 'java', 'swift', 'rs',
+  'py', 'gd', 'star', 'nim', 'fish', 'cmake', 'lua', 'hs', 'bicep', 'graphql', 'gql', 'toml', 'jl', 'sql', 'java', 'swift', 'rs',
   ...RAW_TRIPLE_QUOTE_EXTENSIONS, ...GROOVY_EXTENSIONS, ...POWERSHELL_EXTENSIONS, ...BACKTICK_EXTENSIONS,
   ...HEREDOC_EXTENSIONS, ...TERRAFORM_EXTENSIONS,
 ]);
@@ -1376,6 +1376,100 @@ export function readBladeComments(text, state = {}) {
   return { comment, comments, codeText, isCommentLine, sawBlade };
 }
 
+function readLuaBlockComment(trimmed, state, info) {
+  if (state?.luaComment) {
+    const close = state.luaComment;
+    const end = trimmed.indexOf(close);
+    info.isBlockCommentLine = true;
+    if (end === -1) {
+      return trimmed.replace(/^-+\s*/, '').trim();
+    }
+    state.luaComment = null;
+    const inner = trimmed.slice(0, end).replace(/^-+\s*/, '').trim();
+    const rest = trimmed.slice(end + close.length);
+    const trailing = rest.trim() ? getComment(rest, 'dash', 'lua', state, {}) : null;
+    return inner !== '' ? inner : trailing;
+  }
+  const index = findInlineMarker(trimmed, '--', 'lua', state);
+  if (index === -1) {
+    return null;
+  }
+  const block = LONG_BRACKET.exec(trimmed.slice(index + 2));
+  if (block) {
+    const close = `]${block[1]}]`;
+    const bodyStart = index + 2 + block[0].length;
+    const end = trimmed.indexOf(close, bodyStart);
+    const body = (end === -1 ? trimmed.slice(bodyStart) : trimmed.slice(bodyStart, end)).trim();
+    info.isBlockCommentLine = index === 0 && body !== '';
+    return body !== '' ? body : null;
+  }
+  return trimmed.slice(index + 2).replace(/^[/#-]+/, '').trim();
+}
+
+function readHaskellComment(trimmed, state, info) {
+  const hsBlock = { open: '{-', close: '-}', nest: true };
+  if (state?.hsBlockDepth > 0) {
+    info.isBlockCommentLine = true;
+    const { closeAt, depth } = scanBlockComment(trimmed, 0, hsBlock, state.hsBlockDepth);
+    if (closeAt === -1) {
+      state.hsBlockDepth = depth;
+      return trimmed.trim();
+    }
+    state.hsBlockDepth = 0;
+    const inner = trimmed.slice(0, closeAt).trim();
+    const rest = trimmed.slice(closeAt + 2);
+    if (inner !== '') {
+      return inner;
+    }
+    return rest.trim() ? readHaskellComment(rest.trimStart(), state, {}) : null;
+  }
+  let quote = null;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const char = trimmed[i];
+    if (quote) {
+      if (char === '\\') {
+        i += 1;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (char === '"' || (char === "'" && !isQuoteInName(trimmed, i))) {
+      quote = char;
+      continue;
+    }
+    if (trimmed.startsWith('{-#', i)) {
+      const end = trimmed.indexOf('#-}', i + 3);
+      if (end === -1) {
+        return null;
+      }
+      i = end + 2;
+      continue;
+    }
+    if (trimmed.startsWith('{-', i)) {
+      const { closeAt, depth } = scanBlockComment(trimmed, i + 2, hsBlock, 1);
+      if (closeAt === -1) {
+        if (state) state.hsBlockDepth = depth;
+        const body = trimmed.slice(i + 2).trim();
+        info.isBlockCommentLine = i === 0 && body !== '';
+        return body !== '' ? body : null;
+      }
+      const inner = trimmed.slice(i + 2, closeAt).trim();
+      info.isBlockCommentLine = i === 0 && inner !== '';
+      if (inner !== '') {
+        return inner;
+      }
+      i = closeAt + 1;
+      continue;
+    }
+    const afterSpace = i === 0 || trimmed[i - 1] === ' ' || trimmed[i - 1] === '\t';
+    if (afterSpace && trimmed.startsWith('--', i)) {
+      return trimmed.slice(i + 2).replace(/^-+/, '').trim();
+    }
+  }
+  return null;
+}
+
 export function getComment(text, style, extension = '', state = null, info = {}) {
   // Make passes a tab-prefixed recipe line to the shell instead of parsing it as Make syntax.
   if (style === 'hash' && extension === 'mk' && text.startsWith('\t')) {
@@ -1426,6 +1520,13 @@ export function getComment(text, style, extension = '', state = null, info = {})
   }
   if (getBlockCommentSyntax(extension)) {
     return scanBlockLine(text, extension, state).comment;
+  }
+
+  if (extension === 'lua' && style === 'dash') {
+    return readLuaBlockComment(trimmed, state, info);
+  }
+  if (extension === 'hs' && style === 'dash') {
+    return readHaskellComment(trimmed, state, info);
   }
 
   const marker = MARKERS[style];

@@ -1014,3 +1014,61 @@ test('restating JSX comments are checked as standalone comment lines (#696)', ()
     assert.deepEqual(checkFile({ path: 'string.' + ext, lines: text.map((text, index) => ({ number: index + 1, text })) }, rules), [], ext);
   }
 });
+
+test('reads Lua --[[ ]] / --[==[ ]==] and Haskell {- -} block comments (#727)', () => {
+  const check = (path, lines) => checkFile(
+    { path, lines: lines.map((text, index) => ({ number: index + 1, text })) },
+    new Set(['change-history-comment']),
+  );
+  assert.deepEqual(
+    check('a.lua', [
+      '--[[',
+      'Updated to use the new cache API',
+      ']]',
+      'local s = "--[[ Updated to use the new cache API ]]"',
+      '--[==[',
+      'Updated to use the new cache API',
+      ']==] local ok = true',
+      '-- Updated to use the new cache API',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['change-history-comment', 2],
+      ['change-history-comment', 6],
+      ['change-history-comment', 8],
+    ]
+  );
+
+  assert.deepEqual(
+    check('a.hs', [
+      '{-# LANGUAGE OverloadedStrings #-}',
+      '{-',
+      'Updated to use the new cache API',
+      '-}',
+      'x = 1',
+      '{- outer {- inner -} -}',
+      'y = 2',
+      '{- outer {- inner -}',
+      'Updated to use the new cache API -}',
+      'z = 3',
+      '-- Updated to use the new cache API',
+    ]).map((f) => [f.rule, f.line]),
+    [
+      ['change-history-comment', 3],
+      ['change-history-comment', 11],
+    ]
+  );
+  assert.deepEqual(
+    checkFile(
+      {
+        path: 'b.hs',
+        lines: [
+          '{- outer {- inner -}',
+          'TODO: implement -}',
+          'x = 1',
+        ].map((text, index) => ({ number: index + 1, text })),
+      },
+      new Set(['placeholder-code']),
+    ).map((f) => [f.rule, f.line]),
+    [['placeholder-code', 2]]
+  );
+});
