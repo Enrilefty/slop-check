@@ -7,6 +7,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- `secret-fallback` flags a default such as `${POSTGRES_PASSWORD:-postgres}` in shell scripts, YAML files and
+  Dockerfiles, so a score can go up. An empty default, `:?` and a default from another variable stay clean
+  ([#850](https://github.com/tisankanj/slop-check/pull/850), [@omerdeb](https://github.com/omerdeb)).
 - Block comments in Lua (`--[[ ]]`) and Haskell (`{- -}`) are read, so a score can go up. Haskell pragmas stay quiet
   ([#848](https://github.com/tisankanj/slop-check/pull/848), [@omerdeb](https://github.com/omerdeb)).
 - New rule `model-control-tag` flags a line that is only a model control tag, such as `</thinking>` or `<|im_end|>`, so

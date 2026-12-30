@@ -2161,6 +2161,32 @@ describe('secret-fallback', () => {
     const elapsedMs = performance.now() - started;
     assert.ok(elapsedMs < 1000, `took ${elapsedMs} ms`);
   });
+  test('flags shell, Compose YAML and Dockerfile ${NAME:-value} defaults and skips safe forms (#725)', () => {
+    const found = (path, text) => checkFile(
+      { path, lines: [{ number: 1, text }] },
+      new Set(['secret-fallback']),
+    ).map((f) => [f.rule, f.message]);
+
+    assert.deepEqual(
+      found('compose.yaml', '      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}'),
+      [['secret-fallback', 'Secret with a public fallback. Stop when the variable is missing.']],
+    );
+    assert.deepEqual(
+      found('run.sh', 'export JWT_SECRET="${JWT_SECRET:-devsecret}"'),
+      [['secret-fallback', 'Secret with a public fallback. Stop when the variable is missing.']],
+    );
+    assert.deepEqual(
+      found('Dockerfile', 'ENV API_KEY="${API_KEY-defaultkey}"'),
+      [['secret-fallback', 'Secret with a public fallback. Stop when the variable is missing.']],
+    );
+    assert.deepEqual(found('run.sh', 'export API_TOKEN="${API_TOKEN:-}"'), []);
+    assert.deepEqual(found('run.sh', 'export API_TOKEN="${API_TOKEN:?missing}"'), []);
+    assert.deepEqual(found('run.sh', 'export API_TOKEN="${API_TOKEN:-$OTHER}"'), []);
+    assert.deepEqual(found('run.sh', 'export API_TOKEN="${API_TOKEN:-$(cat /run/secrets/token)}"'), []);
+    assert.deepEqual(found('run.sh', "echo '${API_TOKEN:-literal}'"), []);
+    assert.deepEqual(found('run.sh', '# export API_TOKEN="${API_TOKEN:-devsecret}"'), []);
+    assert.deepEqual(found('compose.yaml', '      TOKEN_TTL: ${TOKEN_TTL:-60}'), []);
+  });
 });
 
 test('debug-leftover catches debugger calls outside comments and strings', () => {
