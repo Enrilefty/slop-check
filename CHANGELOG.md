@@ -9,7 +9,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 - New option `--ignore-whitespace` passes `--ignore-all-space` to `git diff` in branch, range and `--staged` mode so
   re-indented lines are not scored again. It is refused with `--all`, `--stdin`, `--stdin-filename` and
-  `--commit-msg`.
+  `--commit-msg`
+  ([#851](https://github.com/tisankanj/slop-check/pull/851), [@omerdeb](https://github.com/omerdeb)).
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
   score can go up
   ([#823](https://github.com/tisankanj/slop-check/pull/823), [@senarais](https://github.com/senarais)).
