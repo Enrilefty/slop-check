@@ -641,6 +641,7 @@ function readComments(fileLines, style, extension = '') {
       text: [],
     }[style];
     const startsWithMarker = !inString && (markers.some((marker) => trimmed.startsWith(marker))
+      || (['jsx', 'tsx'].includes(extension) && /^\{\s*\/\*(?:[^*]|\*(?!\/))*\*\/\s*\}$/.test(trimmed))
       || (PHP_EXTENSIONS.has(fallbackExtension) && /^#(?!\[)/.test(trimmed))
       || (starStyle && !starIsCode && BLOCK_LINE_STAR.test(trimmed)));
     // Every comment on the line, so a second `/* */` or a trailing `//` after one is read too.

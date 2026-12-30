@@ -989,3 +989,28 @@ test('reads Blade {{-- --}} comments in .blade.php files without changing plain 
     []
   );
 });
+
+test('restating JSX comments are checked as standalone comment lines (#696)', () => {
+  const rules = new Set(['restating-comment']);
+  const check = (path, comment) => {
+    const body = [
+      'export const P = () => (',
+      '  <main>',
+      comment,
+      '    <HeroSection />',
+      '  </main>',
+      ');',
+    ];
+    return checkFile({ path, lines: body.map((text, index) => ({ number: index + 1, text })) }, rules)
+      .map((f) => [f.rule, f.line]);
+  };
+  for (const ext of ['jsx', 'tsx']) {
+    assert.deepEqual(check('a.' + ext, '    {/* Hero Section */}'), [['restating-comment', 3]], ext);
+    assert.deepEqual(check('a.' + ext, '    { /* Hero Section */ }'), [['restating-comment', 3]], ext);
+    assert.deepEqual(check('a.' + ext, '    {/* Shown only to admins */}'), [], ext);
+    assert.deepEqual(check('a.' + ext, '    {/* Hero Section */ visible}'), [], ext);
+    assert.deepEqual(check('a.' + ext, '    {/* Hero Section */}<Other />'), [], ext);
+    const text = ['const message = `', '{/* Hero Section */}', '<HeroSection />', '`;'];
+    assert.deepEqual(checkFile({ path: 'string.' + ext, lines: text.map((text, index) => ({ number: index + 1, text })) }, rules), [], ext);
+  }
+});
