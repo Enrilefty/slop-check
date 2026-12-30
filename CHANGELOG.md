@@ -112,7 +112,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 - SARIF reports hold the explanation and the examples of each rule, the same text as `--explain`
   ([#828](https://github.com/tisankanj/slop-check/pull/828), [@SuNeK9](https://github.com/SuNeK9)).
 - `secret-fallback` flags a fallback that a formatter wrapped onto the next line, so a score can go up
-  ([#827](https://github.com/tisankanj/slop-check/pull/827), [@cxi09l](https://github.com/cxi09l)).
+  ([#827](https://github.com/tisankanj/slop-check/pull/827), [@cxi09l](https://github.com/cxi09l),
+  [#849](https://github.com/tisankanj/slop-check/pull/849), [@omerdeb](https://github.com/omerdeb)).
 - Files with the headers of six more generators are skipped, such as NAPI-RS and the FlatBuffers compiler
   ([#826](https://github.com/tisankanj/slop-check/pull/826), [@monchorox](https://github.com/monchorox)).
 - `narration-comment` also flags chat text after a `Note:` label, so a score can go up. A human note after the label

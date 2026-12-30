@@ -1843,3 +1843,39 @@ describe('debug-leftover in multiline strings (#699)', () => {
     }
   });
 });
+
+test('secret-fallback flags wrapped JS/TS || and ?? fallbacks without double-reporting placeholders (#734)', () => {
+  const found = (path, ...body) => checkFile(
+    { path, lines: body.map((text, index) => ({ number: index + 1, text })) },
+    new Set(['secret-fallback', 'placeholder-value']),
+  ).map((f) => [f.rule, f.line, f.message]);
+
+  assert.deepEqual(
+    found('a.js', 'const sessionSecret = process.env.SESSION_SECRET ||', '  "keyboard cat";'),
+    [['secret-fallback', 1, 'Secret with a public fallback. Stop when the variable is missing.']],
+  );
+  assert.deepEqual(
+    found('a.ts', 'const apiKey = process.env.API_KEY ??', '  "fallback-key";'),
+    [['secret-fallback', 1, 'Secret with a public fallback. Stop when the variable is missing.']],
+  );
+  assert.deepEqual(
+    found('a.js', 'const jwtSecret = process.env.JWT_SECRET', '  || "keyboard cat";'),
+    [['secret-fallback', 1, 'Secret with a public fallback. Stop when the variable is missing.']],
+  );
+  assert.deepEqual(
+    found('a.js', 'const token = process.env.API_TOKEN', '  ?? "keyboard cat";'),
+    [['secret-fallback', 1, 'Secret with a public fallback. Stop when the variable is missing.']],
+  );
+  assert.deepEqual(
+    found('a.js', 'const secret = process.env.SESSION_SECRET ||', '  config.secret;'),
+    [],
+  );
+  assert.deepEqual(
+    found('a.js', 'const secret = process.env.SESSION_SECRET ||', '  "";'),
+    [],
+  );
+  assert.deepEqual(
+    found('a.js', 'const secret = process.env.SESSION_SECRET ||', '  "changeme";'),
+    [['placeholder-value', 2, 'Placeholder value left in real code.']],
+  );
+});
