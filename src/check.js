@@ -649,7 +649,7 @@ function readComments(fileLines, style, extension = '') {
     if (comments?.length > 1 && !comments.includes(comment)) {
       comments.unshift(comment);
     }
-    result.push({ comment, comments, isCommentLine: comment !== null && startsWithMarker, isDoc: false, isDocComment: info.isDocComment, startsInString: inString });
+    result.push({ comment, comments, isCommentLine: comment !== null && (startsWithMarker || Boolean(info.isBlockCommentLine)), isDoc: false, isDocComment: info.isDocComment, startsInString: inString });
   }
   return result;
 }

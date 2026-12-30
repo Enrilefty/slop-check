@@ -7,6 +7,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Added
 
+- Block comments in Lua (`--[[ ]]`, `--[==[ ]==]`) and Haskell (`{- -}`, including nested blocks while skipping
+  `{-# ... #-}` pragmas) are read, so a score can go up.
 - New rule `source-code-fence` flags a Markdown code fence left on the first or last non-blank line of a code file, so a
   score can go up
   ([#823](https://github.com/tisankanj/slop-check/pull/823), [@senarais](https://github.com/senarais)).
