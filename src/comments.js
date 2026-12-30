@@ -1360,10 +1360,10 @@ function readLuaBlockComment(trimmed, state, info) {
     const end = trimmed.indexOf(close);
     info.isBlockCommentLine = true;
     if (end === -1) {
-      return trimmed.trim();
+      return trimmed.replace(/^-+\s*/, '').trim();
     }
     state.luaComment = null;
-    const inner = trimmed.slice(0, end).trim();
+    const inner = trimmed.slice(0, end).replace(/^-+\s*/, '').trim();
     const rest = trimmed.slice(end + close.length);
     const trailing = rest.trim() ? getComment(rest, 'dash', 'lua', state, {}) : null;
     return inner !== '' ? inner : trailing;
