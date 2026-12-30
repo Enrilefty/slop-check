@@ -744,7 +744,7 @@ const ENDS_WITH_FALLBACK_OPERATOR = /(?:\|\||\?\?)=?\s*$/;
 const STARTS_WITH_FALLBACK_OPERATOR = /^\s*(?:\|\||\?\?)/;
 const SECRET_FALLBACK_EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro', 'erb', 'ejs', 'py', 'rb'];
 const SHELL_SECRET_FALLBACK_EXTENSIONS = ['sh', 'bash', 'zsh', 'yml', 'yaml', 'dockerfile', 'containerfile'];
-const SHELL_SECRET_FALLBACK = new RegExp(`\\$\\{${SECRET_NAME}:?-([^}\\s"'\`$]+|"[^"$` + '`' + `]+"|'[^']+')\\}`, 'g');
+const SHELL_SECRET_FALLBACK = new RegExp(`\\$\\{${SECRET_NAME}:?-(?:[^}\\s"'\`$]+|"[^"$\`]+"|'[^']+')\\}`, 'y');
 
 function isDockerfilePath(path = '') {
   const name = path.split(/[/\\]/).pop() || '';
@@ -755,49 +755,27 @@ function isShellSecretFile(file) {
   return SHELL_SECRET_FALLBACK_EXTENSIONS.includes(file.extension) || isDockerfilePath(file.path);
 }
 
-// Strips trailing `#` comments and skips single-quoted spans where `${...}` is literal text.
-function hasShellSecretFallback(text) {
-  if (!text.includes('${')) {
-    return false;
-  }
-  let expanded = '';
+// Shell leaves `${...}` alone between single quotes and after a `#` that starts a comment.
+function hasShellSecretFallback(text, isYaml) {
   let quote = null;
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i];
     if (quote === "'") {
-      if (char === "'") {
-        quote = null;
-      }
-      continue;
-    }
-    if (char === '\\' && i + 1 < text.length) {
-      expanded += text.slice(i, i + 2);
+      if (char === "'") quote = null;
+    } else if (char === '\\') {
       i += 1;
-      continue;
-    }
-    if (quote === '"') {
-      if (char === '"') {
-        quote = null;
-      }
-      expanded += char;
-      continue;
-    }
-    if (char === '#') {
-      break;
-    }
-    if (char === "'" || char === '"') {
+    } else if (char === '$') {
+      SHELL_SECRET_FALLBACK.lastIndex = i;
+      if (SHELL_SECRET_FALLBACK.test(text)) return true;
+    } else if (quote) {
+      if (char === quote) quote = null;
+    } else if (char === '#' && (i === 0 || /\s/.test(text[i - 1]))) {
+      return false;
+    } else if (char === '"') {
       quote = char;
-      if (char === '"') {
-        expanded += char;
-      }
-      continue;
-    }
-    expanded += char;
-  }
-  for (const match of expanded.matchAll(SHELL_SECRET_FALLBACK)) {
-    const value = match[1].trim();
-    if (value && !value.startsWith('$') && !value.startsWith('`')) {
-      return true;
+    } else if (char === "'" && !(isYaml && /(?:^|[:-]\s+)$/.test(text.slice(0, i)))) {
+      // The quotes around a whole YAML value belong to YAML, and Compose still fills in the variable.
+      quote = char;
     }
   }
   return false;
@@ -997,7 +975,7 @@ function hasDestructuredSecretFallback(text, startsInString) {
 
 function hasSecretFallback(ctx) {
   if (isShellSecretFile(ctx.file)) {
-    return hasShellSecretFallback(ctx.text);
+    return hasShellSecretFallback(ctx.text, ['yml', 'yaml'].includes(ctx.file.extension));
   }
   if (!READS_ENVIRONMENT.test(ctx.text)) {
     return false;

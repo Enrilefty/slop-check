@@ -743,8 +743,8 @@ files, the same as `placeholder-value`.
 Catches a variable whose name ends in `SECRET`, `PASSWORD`, `TOKEN`, `API_KEY`,
 `PRIVATE_KEY` or `SECRET_KEY` when a non-empty string literal is the fallback (including
 `${NAME:-value}` and `${NAME-value}` in shell, YAML and Dockerfile lines). Empty defaults,
-`:?` guards, variable/command-substitution defaults and single-quoted literals are left alone. The
-report does not print the fallback. `TOKEN_TTL` and `PASSWORD_MIN_LENGTH` do not count.
+`:?` guards, defaults from another variable or command, and text between single quotes in shell are
+left alone. The report does not print the fallback. `TOKEN_TTL` and `PASSWORD_MIN_LENGTH` do not count.
 Empty strings, `null` and `undefined` are not flagged, because the app can check for them.
 Destructuring defaults from `process.env` (`const { JWT_SECRET = 'dev' } = process.env`)
 and `Bun.env`, `Deno.env.get('JWT_SECRET')`, `import.meta.env.JWT_SECRET` (not the public

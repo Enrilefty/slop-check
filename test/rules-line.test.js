@@ -2186,6 +2186,10 @@ describe('secret-fallback', () => {
     assert.deepEqual(found('run.sh', "echo '${API_TOKEN:-literal}'"), []);
     assert.deepEqual(found('run.sh', '# export API_TOKEN="${API_TOKEN:-devsecret}"'), []);
     assert.deepEqual(found('compose.yaml', '      TOKEN_TTL: ${TOKEN_TTL:-60}'), []);
+    // A `#` inside a word starts no comment, and quotes around a YAML value belong to YAML.
+    assert.equal(found('run.sh', 'n=${#list[@]}; key="${API_TOKEN:-dev}"').length, 1);
+    assert.equal(found('compose.yaml', "      API_TOKEN: '${API_TOKEN:-dev}'").length, 1);
+    assert.deepEqual(found('ci.yml', "      run: echo '${API_TOKEN:-dev}'"), []);
   });
 });
 
