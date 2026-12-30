@@ -1004,7 +1004,7 @@ test('restating JSX comments are checked as standalone comment lines (#696)', ()
     return checkFile({ path, lines: body.map((text, index) => ({ number: index + 1, text })) }, rules)
       .map((f) => [f.rule, f.line]);
   };
-  for (const ext of ['jsx', 'tsx']) {
+  for (const ext of ['js', 'jsx', 'tsx']) {
     assert.deepEqual(check('a.' + ext, '    {/* Hero Section */}'), [['restating-comment', 3]], ext);
     assert.deepEqual(check('a.' + ext, '    { /* Hero Section */ }'), [['restating-comment', 3]], ext);
     assert.deepEqual(check('a.' + ext, '    {/* Shown only to admins */}'), [], ext);

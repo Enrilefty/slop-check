@@ -256,6 +256,9 @@ test('a staged merge scores only lines added by the resolution (#642)', (t) => {
     return runCheck({ cwd: dir, mode: 'staged' });
   };
   assert.equal(stage(combined).score, 0);
+  // The option also counts for the diff against the other parent.
+  stage('  debugger;\n  try { run(); } catch (e) {}\n');
+  assert.equal(runCheck({ cwd: dir, mode: 'staged', ignoreWhitespace: true }).score, 0);
   const resolved = stage(combined + 'debugger;\n');
   assert.equal(resolved.addedLines, 1);
   assert.deepEqual(resolved.findings.map((f) => [f.file, f.line, f.rule]),
