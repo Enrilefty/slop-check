@@ -8,7 +8,7 @@ import { tracksMultilineStrings } from './comments.js';
 import { customRulesOf, enabledRules, globMatches, isIgnored, loadConfig, warnRules } from './config.js';
 import { parseDiff } from './diff.js';
 import { isGeneratedFile } from './generated.js';
-import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readFirstLine, readFirstLineAtRevision, readSourceLines, refExists, requireCommits, SlopCheckError } from './git.js';
+import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readFirstLine, readFirstLineAtRevision, readSourceLines, refExists, requireCommits, SlopCheckError, trackedPaths } from './git.js';
 import { getExtension, getLanguage, getRuleExtension, isExtensionlessPath } from './languages.js';
 import { changedCells, readNotebook } from './notebooks.js';
 import { scoreFindings } from './score.js';
@@ -41,9 +41,10 @@ function headerLines(root, file) {
   }
 }
 
-function readFromDisk(root, paths, scanStats) {
-  const files = new Map();
+function readFromDisk(root, paths, scanStats, sparse) {
+  const files = readFilesAtRevision(root, ':0', paths.filter((path) => sparse.has(path)), { stats: scanStats });
   for (const path of paths) {
+    if (sparse.has(path)) continue;
     const lines = readSourceLines(root, path);
     if (lines) {
       files.set(path, lines);
@@ -183,6 +184,7 @@ export function runCheck(options) {
   } else if (options.committedOnly && options.mode === 'branch') {
     revision = 'HEAD';
   }
+  let sparse = new Set();
   const firstLineCache = new Map();
   const firstLineOf = (path, fileLines = null) => {
     if (!isExtensionlessPath(path)) return '';
@@ -191,7 +193,8 @@ export function runCheck(options) {
     if (fileLines?.[0]?.number === 1) {
       line = fileLines[0].text;
     } else if (!isStdin && !isStdinFile) {
-      line = revision ? readFirstLineAtRevision(root, revision, path) : readFirstLine(root, path);
+      const source = sparse.has(path) ? ':0' : revision;
+      line = source ? readFirstLineAtRevision(root, source, path) : readFirstLine(root, path);
     }
     firstLineCache.set(path, line);
     return line;
@@ -223,7 +226,9 @@ export function runCheck(options) {
       .filter((file) => isChecked(file.path, file.lines))
       .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
   } else if (options.mode === 'all') {
-    files = getAllFiles(root, isChecked, scanStats)
+    const tracked = trackedPaths(root);
+    sparse = tracked.sparse;
+    files = getAllFiles(root, tracked, isChecked, scanStats)
       .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
   } else if (options.mode === 'staged') {
     files = parseDiff(getDiffText(root, { mode: 'staged', ignoreWhitespace: options.ignoreWhitespace }))
@@ -268,8 +273,11 @@ export function runCheck(options) {
       committedOnly: options.committedOnly,
       ignoreWhitespace: options.ignoreWhitespace,
     });
-    files = parseDiff(diffText)
-      .filter((file) => !isNotebook(file.path) && isChecked(file.path, file.lines))
+    const changes = parseDiff(diffText);
+    if (!revision && changes.some((file) => !existsSync(join(root, file.path)))) {
+      sparse = trackedPaths(root).sparse;
+    }
+    files = changes.filter((file) => !isNotebook(file.path) && isChecked(file.path, file.lines))
       .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
     if (readsNotebooks) {
       const baseSha = base ? base.sha : null;
@@ -277,7 +285,7 @@ export function runCheck(options) {
       const notebooks = getBranchPaths(root, baseSha, revision).filter(({ path }) => isNotebook(path) && isChecked(path));
       const heads = revision
         ? readFilesAtRevision(root, revision, notebooks.map(({ path }) => path), { stats: scanStats })
-        : readFromDisk(root, notebooks.map(({ path }) => path), scanStats);
+        : readFromDisk(root, notebooks.map(({ path }) => path), scanStats, sparse);
       const basePaths = notebooks.filter(({ path, basePath }) => basePath && heads.has(path)).map(({ basePath }) => basePath);
       // The base copy is only compared, and it can be over the limit when this change cleared its outputs.
       const bases = readFilesAtRevision(root, baseSha || 'HEAD', basePaths, {
@@ -306,8 +314,9 @@ export function runCheck(options) {
   // are read and not the files on disk. Both the header check and the rules need the text.
   const marked = isStdin || isStdinFile ? new Map() : linguistIgnoredPaths(root, files.map(file => file.path), revision);
   files = files.filter(file => !marked.has(file.path));
-  const sourcePaths = files.map((file) => file.path).filter((path) => !isNotebook(path));
-  const sources = revision ? readFilesAtRevision(root, revision, sourcePaths) : new Map();
+  const sourcePaths = files.map((file) => file.path).filter((path) =>
+    !isNotebook(path) && (revision || (options.mode === 'branch' && sparse.has(path))));
+  const sources = readFilesAtRevision(root, revision || ':0', sourcePaths);
 
   // Many generated files are named by a comment line, not by their path, so the skip comes after
   // the paths are known and the header has been read (#152, #262).
@@ -317,7 +326,7 @@ export function runCheck(options) {
       return true;
     }
     let lines = topLines(file.lines);
-    if (revision) {
+    if (revision || sparse.has(file.path)) {
       lines = (sources.get(file.path) || lines).slice(0, HEADER_LINES);
     } else if (options.mode !== 'all' && !isStdin && !isStdinFile) {
       lines = headerLines(root, file);
@@ -380,7 +389,7 @@ export function runCheck(options) {
       wholeFile = file.lines;
     } else if (options.mode !== 'all' && !isStdin) {
       // Only context for the changed lines: without it they are read on their own.
-      wholeFile = revision ? sources.get(file.path) ?? null : readSourceLines(root, file.path);
+      wholeFile = revision || sparse.has(file.path) ? sources.get(file.path) ?? null : readSourceLines(root, file.path);
     }
     if (unusedIgnores) collectUnusedIgnores(file.path, [{ ...file, fenceKnown: true }]);
     // Without the whole file (--stdin) a fence opened above the diff is unseen, so Markdown fences are unknown.

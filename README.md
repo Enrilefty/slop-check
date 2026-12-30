@@ -803,6 +803,10 @@ folders. `*` and `**` work as in `ignore` (`--path 'packages/*/src'`). That give
 monorepo its own score and its own `--max-score`. When the paths select no file to check, for example a
 package the branch did not touch, slop-check says so on stderr and exits `0`.
 
+In a sparse checkout, `--all` reads tracked files outside the checkout from the Git index.
+Branch mode uses the same copy for unchanged lines such as ignore markers. Files present on
+disk still include your local edits, and files you deleted locally stay out of the scan.
+
 `--rule <id>` runs only that rule in branch, `--staged`, `--stdin`, `--all` and `--commit-msg` mode. Repeat it to
 run more than one. The rule runs even when it is off by default (such as `em-dash`) or turned off in
 `.slopcheckrc.json`, and `overrides` do not change that. The score counts only the rules that ran. An unknown

@@ -459,12 +459,29 @@ export function isOverSizeLimit(cwd, path) {
   }
 }
 
-// Reads tracked files from disk as if every line were added. `keep` filters paths first.
-export function getAllFiles(cwd, keep, stats = { skippedLarge: 0 }) {
-  const paths = new Set(git(['ls-files', '-z'], cwd).split('\0').filter(Boolean));
+// Only an absent skip-worktree entry belongs to the index. A missing ordinary
+// file is a local deletion, and an edit on disk still wins over the index.
+export function trackedPaths(cwd) {
+  const paths = new Set();
+  const sparse = new Set();
+  for (const entry of git(['ls-files', '-t', '--stage', '-z'], cwd).split('\0')) {
+    if (!entry) continue;
+    const path = entry.slice(entry.indexOf('\t') + 1);
+    // Mode 100 is a regular file. A symlink's blob holds its target, not source.
+    if (entry.startsWith('S ') && !entry.startsWith('S 100')) continue;
+    paths.add(path);
+    if (entry.startsWith('S ') && !existsSync(join(cwd, path))) sparse.add(path);
+  }
+  return { paths, sparse };
+}
+
+export function getAllFiles(cwd, { paths, sparse }, keep, stats = { skippedLarge: 0 }) {
+  const selected = [...paths].filter((path) => keep(path));
+  const indexed = readFilesAtRevision(cwd, ':0', selected.filter((path) => sparse.has(path)), { stats });
   const files = [];
-  for (const path of paths) {
-    if (!keep(path)) {
+  for (const path of selected) {
+    if (sparse.has(path)) {
+      if (indexed.has(path)) files.push({ path, lines: indexed.get(path) });
       continue;
     }
     const lines = readSourceLines(cwd, path);
@@ -473,7 +490,7 @@ export function getAllFiles(cwd, keep, stats = { skippedLarge: 0 }) {
     } else if (isOverSizeLimit(cwd, path)) {
       stats.skippedLarge += 1;
     } else if (!existsSync(join(cwd, path))) {
-      // Deleted without a commit, or left out by a sparse checkout.
+      // Deleted without a commit.
       stats.missing = (stats.missing || 0) + 1;
     }
   }

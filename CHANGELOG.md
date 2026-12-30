@@ -92,6 +92,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
 ### Fixed
 
+- In a sparse checkout, `--all` also reads the tracked files that are not on disk, so a score can go up. A branch check
+  finds the ignore markers of such files
+  ([#854](https://github.com/tisankanj/slop-check/pull/854), [@Rockdrigo0806](https://github.com/Rockdrigo0806)).
 - `restating-comment` also checks a `{/* ... */}` comment on its own line in JSX and TSX, so a score can go up
   ([#846](https://github.com/tisankanj/slop-check/pull/846), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
 - A baseline keeps findings hidden after a file is renamed, when the old path is gone. A copy of a file is still
