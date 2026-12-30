@@ -6,7 +6,7 @@ import { openBaseline, openRepoBaseline } from './baseline.js';
 import { attachLineText, checkCommit, checkFile, findUnusedIgnores, ignoredRulesForFile, knownIdsFor, markerContext, MAX_LINE_LENGTH } from './check.js';
 import { tracksMultilineStrings } from './comments.js';
 import { customRulesOf, enabledRules, globMatches, isIgnored, loadConfig, warnRules } from './config.js';
-import { parseDiff } from './diff.js';
+import { parseDiff, parseStagedDiff } from './diff.js';
 import { isGeneratedFile } from './generated.js';
 import { commitSha, defaultBaseRef, findBase, findBaseFromSha, findRepoRoot, getAllFiles, getBranchPaths, getCommentPrefix, getCommitFiles, getCommits, getDiffText, getStagedPaths, getUntrackedFiles, isOverSizeLimit, linguistIgnoredPaths, MAX_READ_BYTES, parseRange, readCommitMessage, readFilesAtRevision, readFirstLine, readFirstLineAtRevision, readSourceLines, refExists, requireCommits, SlopCheckError, trackedPaths } from './git.js';
 import { getExtension, getLanguage, getRuleExtension, isExtensionlessPath } from './languages.js';
@@ -231,11 +231,13 @@ export function runCheck(options) {
     files = getAllFiles(root, tracked, isChecked, scanStats)
       .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
   } else if (options.mode === 'staged') {
-    files = parseDiff(getDiffText(root, { mode: 'staged', ignoreWhitespace: options.ignoreWhitespace }))
+    const { files: staged, merging } = parseStagedDiff(root, options.ignoreWhitespace);
+    files = staged
       .filter((file) => !isNotebook(file.path) && isChecked(file.path, file.lines))
       .map((file) => (isExtensionlessPath(file.path) ? { ...file, firstLine: firstLineOf(file.path, file.lines) } : file));
     if (readsNotebooks) {
-      const paths = getStagedPaths(root).filter((path) => isNotebook(path) && isChecked(path));
+      const candidates = merging ? staged.map((file) => file.path) : getStagedPaths(root);
+      const paths = candidates.filter((path) => isNotebook(path) && isChecked(path));
       for (const [path, lines] of readFilesAtRevision(root, ':0', paths, { stats: scanStats })) {
         files.push({ path, lines });
       }

@@ -787,6 +787,10 @@ out, and `--staged` still checks staged changes only. In a CI job, where an earl
 reads only committed changes, so untracked files and uncommitted edits to tracked files, which come from earlier
 workflow steps, are not scored.
 
+While finishing a merge, `--staged` scores lines added by the resolution. Lines carried over unchanged
+from either parent stay out of the score. This lets a pre-commit hook check the resolution without
+blocking it on findings that came from the incoming branch.
+
 `--stdin` exits 2 when its input is not a unified diff, such as an error page from a failed download. Empty input
 is a diff with no changes and passes, so let the pipeline fail when the command before the pipe fails (in Bash,
 `set -o pipefail`).

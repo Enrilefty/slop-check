@@ -238,6 +238,39 @@ test('the kernel sets the comment syntax but the notebook name still marks test 
   assert.deepEqual(ruleIds(result), ['narration-comment']);
 });
 
+test('a staged merge scores only lines added by the resolution (#642)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'feature');
+  commitFile(dir, 'clean.js', 'debugger;\n');
+  git(dir, 'checkout', '-q', 'main');
+  commitFile(dir, 'clean.js', 'try { run(); } catch (e) {}\n');
+  commitFile(dir, 'theirs.js', 'debugger;\n');
+  git(dir, 'checkout', '-q', 'feature');
+  assert.throws(() => git(dir, 'merge', '--no-commit', 'main'));
+  assert.equal(git(dir, 'diff', '--name-only', '--diff-filter=U').trim(), 'clean.js');
+
+  const combined = 'debugger;\ntry { run(); } catch (e) {}\n';
+  const stage = (text) => {
+    writeFileSync(join(dir, 'clean.js'), text);
+    git(dir, 'add', 'clean.js');
+    return runCheck({ cwd: dir, mode: 'staged' });
+  };
+  assert.equal(stage(combined).score, 0);
+  const resolved = stage(combined + 'debugger;\n');
+  assert.equal(resolved.addedLines, 1);
+  assert.deepEqual(resolved.findings.map((f) => [f.file, f.line, f.rule]),
+    [['clean.js', 3, 'debug-leftover']]);
+});
+
+test('ordinary staged lines still count even if another branch contains them (#642)', (t) => {
+  const dir = makeRepo(t);
+  git(dir, 'checkout', '-q', '-b', 'other');
+  commitFile(dir, 'b.js', 'debugger;\n');
+  git(dir, 'checkout', '-q', 'main');
+  git(dir, 'checkout', 'other', '--', 'b.js');
+  assert.deepEqual(runCheck({ cwd: dir, mode: 'staged' }).findings.map((f) => f.file), ['b.js']);
+});
+
 test('staged notebooks read the index, not the worktree, and keep original path configuration', (t) => {
   const dir = makeRepo(t);
   const path = join(dir, 'staged.ipynb');

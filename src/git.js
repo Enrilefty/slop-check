@@ -2,7 +2,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const BASE_CANDIDATES = ['origin/main', 'origin/master', 'main', 'master'];
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -198,10 +198,26 @@ export function findBaseFromSha(cwd, baseSha, headSha) {
   return { sha, name: baseSha.slice(0, 7) };
 }
 
+// Each worktree has its own MERGE_HEAD, with one commit per incoming branch.
+export function mergeHeads(cwd) {
+  const path = git(['rev-parse', '--git-path', 'MERGE_HEAD'], cwd).trimEnd();
+  try {
+    const heads = readFileSync(resolve(cwd, path), 'utf8').trim().split(/\s+/);
+    if (heads.some((sha) => !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(sha))) {
+      throw new SlopCheckError('invalid commit id in MERGE_HEAD');
+    }
+    return heads;
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
 export function getDiffText(cwd, options) {
   const diffOptions = options.ignoreWhitespace ? [...DIFF_OPTIONS, '--ignore-all-space'] : DIFF_OPTIONS;
   if (options.mode === 'staged') {
-    return git(['diff', '--cached', ...diffOptions], cwd);
+    const base = options.base ? [options.base] : [];
+    return git(['diff', '--cached', ...diffOptions, ...base, '--'], cwd);
   }
   if (options.head && !options.base) {
     return '';
