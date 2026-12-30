@@ -1380,7 +1380,8 @@ function readLuaBlockComment(trimmed, state, info) {
   if (state?.luaComment) {
     const close = state.luaComment;
     const end = trimmed.indexOf(close);
-    info.isBlockCommentLine = true;
+    // Code after the closing mark is code, so such a line is not a comment line.
+    info.isBlockCommentLine = end === -1 || trimmed.length === end + close.length;
     if (end === -1) {
       return trimmed.replace(/^-+\s*/, '').trim();
     }
@@ -1400,7 +1401,7 @@ function readLuaBlockComment(trimmed, state, info) {
     const bodyStart = index + 2 + block[0].length;
     const end = trimmed.indexOf(close, bodyStart);
     const body = (end === -1 ? trimmed.slice(bodyStart) : trimmed.slice(bodyStart, end)).trim();
-    info.isBlockCommentLine = index === 0 && body !== '';
+    info.isBlockCommentLine = index === 0 && (end === -1 || trimmed.length === end + close.length);
     return body !== '' ? body : null;
   }
   return trimmed.slice(index + 2).replace(/^[/#-]+/, '').trim();
@@ -1409,8 +1410,8 @@ function readLuaBlockComment(trimmed, state, info) {
 function readHaskellComment(trimmed, state, info) {
   const hsBlock = { open: '{-', close: '-}', nest: true };
   if (state?.hsBlockDepth > 0) {
-    info.isBlockCommentLine = true;
     const { closeAt, depth } = scanBlockComment(trimmed, 0, hsBlock, state.hsBlockDepth);
+    info.isBlockCommentLine = closeAt === -1 || trimmed.length === closeAt + 2;
     if (closeAt === -1) {
       state.hsBlockDepth = depth;
       return trimmed.trim();
@@ -1423,11 +1424,15 @@ function readHaskellComment(trimmed, state, info) {
     }
     return rest.trim() ? readHaskellComment(rest.trimStart(), state, {}) : null;
   }
-  let quote = null;
-  for (let i = 0; i < trimmed.length; i += 1) {
+  // A string that ends a line with `\` goes on after the `\` of the next line.
+  const inGap = Boolean(state?.hsStringGap) && trimmed.startsWith('\\');
+  if (state) state.hsStringGap = false;
+  let quote = inGap ? '"' : null;
+  for (let i = inGap ? 1 : 0; i < trimmed.length; i += 1) {
     const char = trimmed[i];
     if (quote) {
       if (char === '\\') {
+        if (state && i === trimmed.length - 1) state.hsStringGap = quote === '"';
         i += 1;
       } else if (char === quote) {
         quote = null;
@@ -1451,11 +1456,11 @@ function readHaskellComment(trimmed, state, info) {
       if (closeAt === -1) {
         if (state) state.hsBlockDepth = depth;
         const body = trimmed.slice(i + 2).trim();
-        info.isBlockCommentLine = i === 0 && body !== '';
+        info.isBlockCommentLine = i === 0;
         return body !== '' ? body : null;
       }
       const inner = trimmed.slice(i + 2, closeAt).trim();
-      info.isBlockCommentLine = i === 0 && inner !== '';
+      if (i === 0) info.isBlockCommentLine = trimmed.length === closeAt + 2;
       if (inner !== '') {
         return inner;
       }
