@@ -363,3 +363,65 @@ test('reads a long line of script tags quickly', () => {
   checkFile(makeFile('a.html', '<script></script><!-- a -->'.repeat(6000)), ALL_ENABLED);
   assert.ok(performance.now() - start < 1500);
 });
+
+test('checks ERB and EJS templates without flagging literal tags or page text (#750)', () => {
+  assert.deepEqual(getLanguage('app/views/a.html.erb'), { style: 'html' });
+  assert.deepEqual(getLanguage('views/a.ejs'), { style: 'html' });
+
+  const erb = checkFile(
+    makeFile(
+      'app/views/a.html.erb',
+      [
+        '<%# Updated to use the new cache API %>',
+        '<p>ok</p>',
+        '<!-- Updated to use the new cache API -->',
+        '<% binding.pry %>',
+        '<%',
+        '  # Updated to use the new cache API',
+        '%>',
+        '<%% binding.pry %>',
+        '<%%# Updated to use the new cache API %>',
+        '<p>Updated to use the new cache API</p>',
+      ].join('\n'),
+    ),
+    ALL_ENABLED,
+  );
+  assert.deepEqual(
+    erb.map((f) => [f.line, f.rule]),
+    [
+      [1, 'change-history-comment'],
+      [3, 'change-history-comment'],
+      [4, 'debug-leftover'],
+      [6, 'change-history-comment'],
+    ],
+  );
+
+  const ejs = checkFile(
+    makeFile(
+      'views/a.ejs',
+      [
+        '<%# Updated to use the new cache API %>',
+        '<p>ok</p>',
+        '<!-- Updated to use the new cache API -->',
+        '<% debugger; %>',
+        '<% console.log("debug", user); %>',
+        '<%',
+        '  // Updated to use the new cache API',
+        '%>',
+        '<%%= debugger %>',
+        '<p>Updated to use the new cache API</p>',
+      ].join('\n'),
+    ),
+    ALL_ENABLED,
+  );
+  assert.deepEqual(
+    ejs.map((f) => [f.line, f.rule]),
+    [
+      [1, 'change-history-comment'],
+      [3, 'change-history-comment'],
+      [4, 'debug-leftover'],
+      [5, 'debug-leftover'],
+      [7, 'change-history-comment'],
+    ],
+  );
+});

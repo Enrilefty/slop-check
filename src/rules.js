@@ -1655,14 +1655,15 @@ export const RULES = [
     // An example prints to show its output, so its `console.log` is the point (#73).
     appliesTo: (file) => hasCatchAndDebugRules(file) && !file.isTest && !file.isExample && !isScriptFile(file),
     check: (ctx) => {
-      if (ctx.isCommentLine || ctx.isStringLine) {
+      if (ctx.isCommentLine || ctx.isStringLine || ctx.isMarkup) {
         return false;
       }
       if (matchesAny(ctx.text, DEBUG_OUTPUT_TEXT)) {
         return true;
       }
-      const isPython = ctx.file.extension === 'py';
-      if (isPython || JAVASCRIPT_EXTENSIONS.includes(ctx.file.extension)) {
+      const ext = ctx.blockExtension || ctx.file.extension;
+      const isPython = ext === 'py';
+      if (isPython || JAVASCRIPT_EXTENSIONS.includes(ext)) {
         const code = codeBeforeComment(ctx.code ?? withoutStrings(ctx.text), isPython ? '#' : '//')
           .replace(/\/\*[\s\S]*?(?:\*\/|$)/g, '');
         if (matchesAny(code, isPython ? DEBUG_OUTPUT_CODE_ONLY.py : DEBUG_OUTPUT_CODE_ONLY.js)) {
@@ -1671,34 +1672,34 @@ export const RULES = [
       } else if (matchesAny(ctx.text, DEBUG_OUTPUT_RAW)) {
         return true;
       }
-      const marker = ['rb', 'ps1', 'psm1'].includes(ctx.file.extension) ? '#' : '//';
-      const printCall = DEBUG_PRINT_BY_EXTENSION[ctx.file.extension];
+      const marker = ['rb', 'ps1', 'psm1'].includes(ext) ? '#' : '//';
+      const printCall = DEBUG_PRINT_BY_EXTENSION[ext];
       if (printCall && printCall.test(codeBeforeComment(ctx.text, marker))) {
         return true;
       }
-      const pattern = DEBUG_BY_EXTENSION[ctx.file.extension];
+      const pattern = DEBUG_BY_EXTENSION[ext];
       if (!pattern) {
         return false;
       }
       // Keep string contents for print(f"{x=}") and print("here"), but blank them
       // for debugger calls so a quoted example stays quiet.
-      if (ctx.file.extension === 'py') {
+      if (ext === 'py') {
         const code = codeBeforeComment(ctx.text, '#');
         return pattern.test(code) || (!ctx.startsInString && PYTHON_DEBUGGER_CALL.test(withoutStrings(code)));
       }
-      if (ctx.startsInString && ['rb', 'cs', 'go', 'dart', 'ps1', 'psm1'].includes(ctx.file.extension)) {
+      if (ctx.startsInString && ['rb', 'cs', 'go', 'dart', 'ps1', 'psm1'].includes(ext)) {
         return false;
       }
-      const code = ctx.file.extension === 'php'
+      const code = ext === 'php'
         ? maskStrings(ctx.text).split(marker)[0]
         : withoutStrings(ctx.text).split(marker)[0];
-      const source = ['cs', 'go', 'dart'].includes(ctx.file.extension)
+      const source = ['cs', 'go', 'dart'].includes(ext)
         ? code.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ' ')
         : code;
       if (!pattern.test(source)) {
         return false;
       }
-      return ctx.file.extension !== 'php' || isPhpDebugCallOutsideWrapper(code, ctx.debugWrappers);
+      return ext !== 'php' || isPhpDebugCallOutsideWrapper(code, ctx.debugWrappers);
     },
   },
   {

@@ -9,7 +9,7 @@ export const STYLE_BY_EXTENSION = {
     'proto', 'prisma', 'bicep',
   ],
   css: ['css'],
-  html: ['html', 'htm'],
+  html: ['html', 'htm', 'erb', 'ejs'],
   sfc: ['vue', 'svelte', 'astro'],
   hash: [
     'py', 'rb', 'sh', 'bash', 'zsh', 'ps1', 'psm1', 'yml', 'yaml', 'toml', 'tf', 'tfvars', 'r',

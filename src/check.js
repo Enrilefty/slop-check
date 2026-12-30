@@ -994,8 +994,186 @@ function findMarkupSections(lines, extension = '') {
   return sections;
 }
 
+const TEMPLATE_CODE = {
+  erb: { style: 'hash', extension: 'rb' },
+  ejs: { style: 'slash', extension: 'js' },
+};
+
+// Scans ERB and EJS markup lines for `<!-- -->`, `<%# %>`, and `<% %>` code tags.
+// `<%%` is a literal `<%` in page output and never opens a tag or comment.
+function scanTemplateLine(text, state) {
+  const htmlComments = [];
+  const tagComments = [];
+  let commentText = '';
+  let codeText = '';
+  const startedInComment = state.inHtmlComment || state.inTagComment;
+  const startedInTagComment = state.inTagComment;
+  let hasCode = state.inCode;
+  let i = 0;
+
+  while (i < text.length) {
+    if (state.inHtmlComment) {
+      const end = text.indexOf('-->', i);
+      const stop = end === -1 ? text.length : end + 3;
+      const raw = text.slice(i, stop);
+      const clean = raw.replace(/--!?>\s*$/, '').trim();
+      if (clean) htmlComments.push(clean);
+      commentText += ' '.repeat(i - commentText.length) + raw;
+      state.inHtmlComment = end === -1;
+      i = stop;
+      continue;
+    }
+    if (state.inTagComment) {
+      const end = text.indexOf('%>', i);
+      const stop = end === -1 ? text.length : end + 2;
+      const raw = text.slice(i, stop);
+      const clean = raw.replace(/[-_]?%>\s*$/, '').trim();
+      if (clean) tagComments.push(clean);
+      commentText += ' '.repeat(i - commentText.length) + raw;
+      state.inTagComment = end === -1;
+      i = stop;
+      continue;
+    }
+    if (state.inCode) {
+      const end = text.indexOf('%>', i);
+      const stop = end === -1 ? text.length : end;
+      const chunk = end === -1 ? text.slice(i) : text.slice(i, stop).replace(/[-_]$/, '');
+      codeText += ' '.repeat(i - codeText.length) + chunk;
+      hasCode = true;
+      if (end === -1) {
+        i = text.length;
+      } else {
+        state.inCode = false;
+        i = end + 2;
+      }
+      continue;
+    }
+    if (text.startsWith('<%%', i)) {
+      i += 3;
+      continue;
+    }
+    if (text.startsWith('<!--', i)) {
+      const end = text.indexOf('-->', i + 4);
+      const stop = end === -1 ? text.length : end + 3;
+      const raw = text.slice(i, stop);
+      const clean = raw.slice(4).replace(/--!?>\s*$/, '').trim();
+      htmlComments.push(clean);
+      commentText += ' '.repeat(i - commentText.length) + raw;
+      state.inHtmlComment = end === -1;
+      i = stop;
+      continue;
+    }
+    if (text.startsWith('<%#', i)) {
+      const end = text.indexOf('%>', i + 3);
+      const stop = end === -1 ? text.length : end + 2;
+      const raw = text.slice(i, stop);
+      const clean = raw.slice(3).replace(/[-_]?%>\s*$/, '').trim();
+      tagComments.push(clean);
+      commentText += ' '.repeat(i - commentText.length) + raw;
+      state.inTagComment = end === -1;
+      i = stop;
+      continue;
+    }
+    if (text.startsWith('<%', i)) {
+      let open = i + 2;
+      if (text.startsWith('==', open)) open += 2;
+      else if ('=-_'.includes(text[open])) open += 1;
+      const end = text.indexOf('%>', open);
+      const chunk = (end === -1 ? text.slice(open) : text.slice(open, end)).replace(/[-_]$/, '');
+      codeText += ' '.repeat(open - codeText.length) + chunk;
+      hasCode = true;
+      state.inCode = end === -1;
+      i = end === -1 ? text.length : end + 2;
+      continue;
+    }
+    i += 1;
+  }
+
+  return {
+    htmlComments,
+    tagComments,
+    commentText: commentText + ' '.repeat(text.length - commentText.length),
+    codeText: codeText + ' '.repeat(text.length - codeText.length),
+    hasCode,
+    startedInComment,
+    startedInTagComment,
+  };
+}
+
+function readTemplateMarkup(part, templateExt, needsCode) {
+  const codeSpec = TEMPLATE_CODE[templateExt];
+  const state = { inHtmlComment: false, inTagComment: false, inCode: false };
+  const scanned = part.map((line) => ({
+    line,
+    ...scanTemplateLine(line.text, state),
+  }));
+  const entries = new Array(scanned.length);
+
+  let i = 0;
+  while (i < scanned.length) {
+    const item = scanned[i];
+    if (item.hasCode && item.codeText.trim() !== '') {
+      const runStart = i;
+      const codeLines = [];
+      while (i < scanned.length && scanned[i].hasCode && scanned[i].codeText.trim() !== '') {
+        codeLines.push({ number: scanned[i].line.number, text: scanned[i].codeText });
+        i += 1;
+      }
+      const partData = readComments(codeLines, codeSpec.style, codeSpec.extension);
+      const code = needsCode && codeSpec.style === 'slash' ? readTestCode(codeLines, codeSpec.extension) : null;
+      const jsxCode = code ? withoutJsxTextLines(code, codeSpec.extension) : null;
+      for (let k = 0; k < codeLines.length; k += 1) {
+        const cur = scanned[runStart + k];
+        const extra = [...cur.htmlComments, ...cur.tagComments];
+        const base = partData[k];
+        const comments = extra.length > 0 ? [...(base.comment !== null ? [base.comment] : []), ...extra] : base.comments;
+        const comment = base.comment ?? extra[0] ?? null;
+        const entry = {
+          ...base,
+          comment,
+          comments,
+          markupText: cur.codeText,
+          isMarkup: false,
+          blockExtension: codeSpec.extension,
+        };
+        if (needsCode) {
+          entry.code = code ? code[k] : '';
+          entry.jsxCode = jsxCode ? jsxCode[k] : '';
+        }
+        entries[runStart + k] = entry;
+      }
+      continue;
+    }
+
+    const comments = [...item.htmlComments, ...item.tagComments];
+    const trimmed = item.line.text.trim();
+    const comment = comments[0] ?? (item.startedInComment ? '' : null);
+    const isCommentLine = comment !== null && (
+      item.startedInComment || trimmed.startsWith('<!--') || trimmed.startsWith('<%#')
+    );
+    const entry = {
+      comment,
+      comments,
+      markupText: item.commentText,
+      isCommentLine,
+      isDoc: false,
+      isMarkup: true,
+      blockExtension: 'html',
+    };
+    if (needsCode) {
+      entry.code = '';
+      entry.jsxCode = '';
+    }
+    entries[i] = entry;
+    i += 1;
+  }
+
+  return entries;
+}
+
 function readMarkupLineData(lines, needsCode, extension = '') {
   const sections = findMarkupSections(lines, extension);
+  const isTemplate = Object.hasOwn(TEMPLATE_CODE, extension);
   const data = [];
   let start = 0;
   for (let end = 1; end <= lines.length; end += 1) {
@@ -1003,17 +1181,22 @@ function readMarkupLineData(lines, needsCode, extension = '') {
       continue;
     }
     const part = lines.slice(start, end);
-    const { style, extension, isMarkup } = sections[start];
-    const partData = readComments(part, style, extension);
+    const { style, extension: sectionExt, isMarkup } = sections[start];
+    if (isMarkup && isTemplate) {
+      data.push(...readTemplateMarkup(part, extension, needsCode));
+      start = end;
+      continue;
+    }
+    const partData = readComments(part, style, sectionExt);
     const isScript = !isMarkup && style === 'slash';
-    const code = needsCode && isScript ? readTestCode(part, extension) : null;
-    const jsxCode = code ? withoutJsxTextLines(code, extension) : null;
+    const code = needsCode && isScript ? readTestCode(part, sectionExt) : null;
+    const jsxCode = code ? withoutJsxTextLines(code, sectionExt) : null;
     partData.forEach((entry, index) => {
       if (!needsCode) {
-        data.push({ ...entry, isMarkup, blockExtension: extension });
+        data.push({ ...entry, isMarkup, blockExtension: sectionExt });
         return;
       }
-      data.push({ ...entry, isMarkup, blockExtension: extension, code: code ? code[index] : '', jsxCode: jsxCode ? jsxCode[index] : '' });
+      data.push({ ...entry, isMarkup, blockExtension: sectionExt, code: code ? code[index] : '', jsxCode: jsxCode ? jsxCode[index] : '' });
     });
     start = end;
   }
