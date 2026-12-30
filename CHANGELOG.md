@@ -100,7 +100,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/) format.
   finds the ignore markers of such files
   ([#854](https://github.com/tisankanj/slop-check/pull/854), [@Rockdrigo0806](https://github.com/Rockdrigo0806)).
 - `restating-comment` also checks a `{/* ... */}` comment on its own line in JSX and TSX, so a score can go up
-  ([#846](https://github.com/tisankanj/slop-check/pull/846), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala)).
+  ([#846](https://github.com/tisankanj/slop-check/pull/846), [@Murtuza-Chawala](https://github.com/Murtuza-Chawala),
+  [#856](https://github.com/tisankanj/slop-check/pull/856), [@omerdeb](https://github.com/omerdeb)).
 - A baseline keeps findings hidden after a file is renamed, when the old path is gone. A copy of a file is still
   reported. Run `--update-baseline` once to save the paths. An older baseline file still loads and matches by path
   ([#836](https://github.com/tisankanj/slop-check/pull/836), [@thisha-me](https://github.com/thisha-me),

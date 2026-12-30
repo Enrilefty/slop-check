@@ -1083,3 +1083,45 @@ test('code after a Lua or Haskell block comment is still checked, and a string g
   assert.deepEqual(check('a.hs', '{-', 'note -} key = "your-api-key-here"'), ['2:placeholder-value']);
   assert.deepEqual(check('a.hs', 's = "one \\', '  \\{- two"', 'x = 1 -- Updated to use the new cache API'), ['3:change-history-comment']);
 });
+
+test('flags restating JSX {/* ... */} comments and skips explanatory or inline ones (#696)', () => {
+  const defaultRules = new Set(RULES.filter((rule) => rule.defaultOn).map((rule) => rule.id));
+  const check = (path, texts) =>
+    checkFile({ path, lines: texts.map((text, index) => ({ number: index + 1, text })) }, defaultRules);
+
+  assert.deepEqual(
+    check('a.tsx', [
+      'export const P = () => (',
+      '  <main>',
+      '    {/* Hero Section */}',
+      '    <HeroSection />',
+      '  </main>',
+      ');',
+    ]).map((f) => [f.rule, f.line]),
+    [['restating-comment', 3]],
+  );
+
+  assert.deepEqual(
+    check('a.tsx', [
+      'export const P = () => (',
+      '  <main>',
+      '    {/* Shown only to admins */}',
+      '    <HeroSection />',
+      '  </main>',
+      ');',
+    ]),
+    [],
+  );
+
+  assert.deepEqual(
+    check('a.tsx', [
+      'export const P = () => (',
+      '  <main>',
+      '    {/* Hero Section */} <HeroSection />',
+      '    <HeroSection />',
+      '  </main>',
+      ');',
+    ]),
+    [],
+  );
+});
